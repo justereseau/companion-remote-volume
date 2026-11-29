@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.9.2](https://github.com/justereseau/companion-remote-volume/compare/v1.9.1...v1.9.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* **deps:** update non-major dependencies ([29da2cf](https://github.com/justereseau/companion-remote-volume/commit/29da2cfcdf33c6ccc43193f9deea4dab262cc5ea))
+* **deps:** update non-major dependencies ([992f832](https://github.com/justereseau/companion-remote-volume/commit/992f832892aa1a657ca6ff4c321694cf5ad76e7d))
+
 ## [1.9.1](https://github.com/justereseau/companion-remote-volume/compare/v1.9.0...v1.9.1) (2026-11-09)
 
 
