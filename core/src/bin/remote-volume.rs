@@ -70,6 +70,13 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if options.launch {
+        return report(install::launch().map(|launched| {
+            if launched == install::Launched::AlreadyRunning {
+                open_in_browser(&format!("http://127.0.0.1:{}/", options.settings_port));
+            }
+        }));
+    }
     if options.service && tray::SUPPORTED {
         return run_with_tray(options);
     }
@@ -190,6 +197,18 @@ fn run(options: Options, menu: Option<MenuLink>) -> Result<Ended, String> {
         Arc::new(StderrLog)
     };
     log.info(&format!("Remote Volume {} is starting...", VERSION));
+    // Kept until the end: dropped before an update starts the new program, which takes it over.
+    let lock = if options.service {
+        match install::lock_service()? {
+            Some(lock) => Some(lock),
+            None => {
+                log.info("Remote Volume already runs; this copy stops.");
+                return Ok(Ended::Stopped);
+            }
+        }
+    } else {
+        None
+    };
 
     let store = Store::new(&options.config_dir);
     let (config, loaded) = store.load(&legacy_candidates());
@@ -213,7 +232,8 @@ fn run(options: Options, menu: Option<MenuLink>) -> Result<Ended, String> {
         .build()
         .map_err(|e| format!("could not start the async runtime: {e}"))?;
 
-    runtime.block_on(async {
+    let program = managed_program(options.service);
+    let ended = runtime.block_on(async {
         let server = Server::new(AudioHandle::spawn_default(), config.clone(), log.clone());
         // A service retries: the previous version may still be exiting after an update.
         let attempts = if options.service { BIND_ATTEMPTS } else { 1 };
@@ -242,7 +262,6 @@ fn run(options: Options, menu: Option<MenuLink>) -> Result<Ended, String> {
         }
 
         let restart = Arc::new(Notify::new());
-        let program = managed_program(options.service);
         let mut app = SettingsApp::new(server.clone(), store, config, log.clone());
         if let Some(program) = program.clone() {
             if let Some(updates) = start_updates(program, &server, restart.clone(), &log) {
@@ -298,12 +317,17 @@ fn run(options: Options, menu: Option<MenuLink>) -> Result<Ended, String> {
         log.info("Shutting down.");
         settings.stop();
         server.stop().await;
-        if updated {
-            if let Some(program) = &program {
-                install::restart_service(program)?;
-            }
-            return Ok(Ended::Updated);
+        Ok(if updated {
+            Ended::Updated
+        } else {
+            Ended::Stopped
+        })
+    })?;
+    drop(lock);
+    if ended == Ended::Updated {
+        if let Some(program) = &program {
+            install::restart_service(program)?;
         }
-        Ok(Ended::Stopped)
-    })
+    }
+    Ok(ended)
 }
