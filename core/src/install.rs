@@ -1,7 +1,8 @@
 //! Installing the app for the current user, with no admin rights: one program file in a per-user
 //! folder (so an update can replace it) that starts at login with `--service`.
 //!
-//! - Windows: `%LOCALAPPDATA%\Programs\RemoteVolume`, and a value under the `Run` registry key.
+//! - Windows: `%LOCALAPPDATA%\Programs\RemoteVolume`, a value under the `Run` registry key, and a
+//!   "Remote Volume" shortcut in the Start menu that starts it again after Quit (`--launch`).
 //!   Not a Windows service: services run in a separate session, where key presses reach no desktop.
 //! - macOS: `~/Library/Application Support/RemoteVolume`, and a LaunchAgent that keeps it running.
 //! - Linux: `~/.local/share/remote-volume`, and a systemd user service that keeps it running.
@@ -24,6 +25,9 @@ const PROGRAM: &str = if cfg!(windows) {
 
 /// The argument that makes a run the installed service.
 pub const SERVICE_FLAG: &str = "--service";
+
+/// The argument of the Start menu shortcut: start the service, or open its settings if it runs.
+pub const LAUNCH_FLAG: &str = "--launch";
 
 fn env_dir(name: &str) -> Option<PathBuf> {
     env::var_os(name)
@@ -69,6 +73,12 @@ fn windows_run_command(program: &Path) -> String {
         "conhost.exe --headless \"{}\" {SERVICE_FLAG}",
         program.display()
     )
+}
+
+/// The arguments of the Start menu shortcut, which runs `conhost.exe` for the same reason.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn shortcut_arguments(program: &Path) -> String {
+    format!("--headless \"{}\" {LAUNCH_FLAG}", program.display())
 }
 
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -147,6 +157,47 @@ mod platform {
     const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
     const RUN_VALUE: &str = "Remote Volume";
 
+    /// `Remote Volume.lnk` in this user's Start menu.
+    fn shortcut_path() -> Option<PathBuf> {
+        Some(
+            env_dir("APPDATA")?
+                .join("Microsoft")
+                .join("Windows")
+                .join("Start Menu")
+                .join("Programs")
+                .join("Remote Volume.lnk"),
+        )
+    }
+
+    /// Creates or replaces the Start menu shortcut. Everything goes through the environment, so no
+    /// quoting is involved.
+    fn create_shortcut(program: &Path) -> Result<(), String> {
+        const SCRIPT: &str =
+            "$link = (New-Object -ComObject WScript.Shell).CreateShortcut($env:RV_LINK); \
+            $link.TargetPath = $env:RV_TARGET; $link.Arguments = $env:RV_ARGUMENTS; \
+            $link.IconLocation = $env:RV_ICON; $link.WorkingDirectory = $env:RV_FOLDER; \
+            $link.Description = 'Start Remote Volume, or open its settings'; $link.Save()";
+        let link = shortcut_path().ok_or("APPDATA is not set")?;
+        if let Some(dir) = link.parent() {
+            fs::create_dir_all(dir).map_err(|e| format!("could not create {dir:?}: {e}"))?;
+        }
+        let conhost = env_dir("SystemRoot")
+            .unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
+            .join("System32")
+            .join("conhost.exe");
+        let folder = program.parent().unwrap_or(program);
+        run(
+            Command::new("powershell.exe")
+                .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
+                .env("RV_LINK", &link)
+                .env("RV_TARGET", conhost)
+                .env("RV_ARGUMENTS", shortcut_arguments(program))
+                .env("RV_ICON", format!("{},0", program.display()))
+                .env("RV_FOLDER", folder),
+            "create the Start menu shortcut",
+        )
+    }
+
     /// Stops the installed program if it runs, and only that one: not a copy started elsewhere,
     /// and not this process. The path goes through the environment, so no quoting is involved.
     pub fn stop(program: &Path) -> Result<(), String> {
@@ -169,10 +220,15 @@ mod platform {
                 "add", RUN_KEY, "/v", RUN_VALUE, "/t", "REG_SZ", "/d", &command, "/f",
             ]),
             "set up the start at login",
-        )
+        )?;
+        create_shortcut(program)
     }
 
     pub fn start(program: &Path) -> Result<(), String> {
+        start_detached(program)
+    }
+
+    pub fn launch(program: &Path) -> Result<(), String> {
         start_detached(program)
     }
 
@@ -182,6 +238,9 @@ mod platform {
             Command::new("reg.exe").args(["delete", RUN_KEY, "/v", RUN_VALUE, "/f"]),
             "remove the start at login",
         );
+        if let Some(link) = shortcut_path() {
+            let _ = fs::remove_file(link);
+        }
         Ok(())
     }
 }
@@ -221,6 +280,11 @@ mod platform {
 
     pub fn start(_program: &Path) -> Result<(), String> {
         systemctl(&["restart", UNIT], "start the app")
+    }
+
+    pub fn launch(_program: &Path) -> Result<(), String> {
+        // Does nothing when it already runs.
+        systemctl(&["start", UNIT], "start the app")
     }
 
     pub fn unregister() -> Result<(), String> {
@@ -286,6 +350,15 @@ mod platform {
         )
     }
 
+    pub fn launch(_program: &Path) -> Result<(), String> {
+        // The agent stays loaded after Quit; kickstart runs it again, and does nothing when it runs.
+        let service = format!("{}/{LAUNCHD_LABEL}", domain()?);
+        run(
+            Command::new("launchctl").args(["kickstart", &service]),
+            "start the app",
+        )
+    }
+
     pub fn unregister() -> Result<(), String> {
         if let Some(path) = plist_path() {
             let _ = fs::remove_file(path);
@@ -309,6 +382,9 @@ mod platform {
     pub fn start(_program: &Path) -> Result<(), String> {
         Err(UNSUPPORTED.into())
     }
+    pub fn launch(_program: &Path) -> Result<(), String> {
+        Err(UNSUPPORTED.into())
+    }
     pub fn unregister() -> Result<(), String> {
         Err(UNSUPPORTED.into())
     }
@@ -325,6 +401,108 @@ fn start_detached(program: &Path) -> Result<(), String> {
         .spawn()
         .map(|_| ())
         .map_err(|e| format!("could not start {}: {e}", program.display()))
+}
+
+/// The name of the lock the running service holds (Windows): per user session.
+#[cfg_attr(not(windows), allow(dead_code))]
+const SERVICE_LOCK: &str = "Local\\RemoteVolumeService";
+
+/// Held for as long as this process is the running service, so that a second copy (the shortcut
+/// clicked twice, or the login start of an already running app) stops instead of fighting over the
+/// ports. Windows only: launchd and systemd already run a single copy.
+pub struct ServiceLock {
+    #[cfg(windows)]
+    handle: windows::Win32::Foundation::HANDLE,
+}
+
+impl Drop for ServiceLock {
+    fn drop(&mut self) {
+        #[cfg(windows)]
+        unsafe {
+            let _ = windows::Win32::Foundation::CloseHandle(self.handle);
+        }
+    }
+}
+
+#[cfg(windows)]
+fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(Some(0)).collect()
+}
+
+/// Takes the service lock named `name`; `None` when another process holds it.
+#[cfg(windows)]
+fn lock_named(name: &str) -> Result<Option<ServiceLock>, String> {
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS};
+    use windows::Win32::System::Threading::CreateMutexW;
+    let name = wide(name);
+    let handle = unsafe { CreateMutexW(None, false, PCWSTR(name.as_ptr())) }
+        .map_err(|e| format!("could not create the service lock: {e}"))?;
+    if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+        unsafe {
+            let _ = CloseHandle(handle);
+        }
+        return Ok(None);
+    }
+    Ok(Some(ServiceLock { handle }))
+}
+
+/// Whether some process holds the service lock named `name`.
+#[cfg(windows)]
+fn locked_named(name: &str) -> bool {
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE};
+    let name = wide(name);
+    match unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, PCWSTR(name.as_ptr())) } {
+        Ok(handle) => {
+            unsafe {
+                let _ = CloseHandle(handle);
+            }
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+/// See [`ServiceLock`]. `Ok(None)` means the service already runs.
+pub fn lock_service() -> Result<Option<ServiceLock>, String> {
+    #[cfg(windows)]
+    return lock_named(SERVICE_LOCK);
+    #[cfg(not(windows))]
+    Ok(Some(ServiceLock {}))
+}
+
+/// Whether the service runs now. Only Windows can tell: elsewhere this is always false.
+pub fn service_runs() -> bool {
+    #[cfg(windows)]
+    return locked_named(SERVICE_LOCK);
+    #[cfg(not(windows))]
+    false
+}
+
+/// What `--launch` did.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Launched {
+    Started,
+    /// The app already runs: show its settings instead.
+    AlreadyRunning,
+}
+
+/// `--launch`, the Start menu shortcut: starts the installed app after Quit.
+pub fn launch() -> Result<Launched, String> {
+    if service_runs() {
+        return Ok(Launched::AlreadyRunning);
+    }
+    let target = installed_program().ok_or("cannot find the per-user program folder")?;
+    if !target.exists() {
+        return Err(format!(
+            "Remote Volume is not installed ({} is missing)",
+            target.display()
+        ));
+    }
+    platform::launch(&target)?;
+    Ok(Launched::Started)
 }
 
 /// The exit code that makes launchd and systemd start the (new) program again. launchd restarts
@@ -399,6 +577,30 @@ mod tests {
             windows_run_command(Path::new(r"C:\Users\A B\remote-volume.exe")),
             r#"conhost.exe --headless "C:\Users\A B\remote-volume.exe" --service"#
         );
+    }
+
+    #[test]
+    fn the_shortcut_launches_the_installed_program_without_a_window() {
+        assert_eq!(
+            shortcut_arguments(Path::new(r"C:\Users\A B\remote-volume.exe")),
+            r#"--headless "C:\Users\A B\remote-volume.exe" --launch"#
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn only_one_process_holds_the_service_lock_until_it_lets_go() {
+        let name = format!("Local\\RemoteVolumeTest-{}", std::process::id());
+        assert!(!locked_named(&name));
+        let first = lock_named(&name).unwrap().expect("the first lock");
+        assert!(locked_named(&name));
+        assert!(
+            lock_named(&name).unwrap().is_none(),
+            "a second copy must stop"
+        );
+        drop(first);
+        assert!(!locked_named(&name));
+        assert!(lock_named(&name).unwrap().is_some());
     }
 
     #[test]

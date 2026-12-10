@@ -16,6 +16,7 @@ Options:
   --install               Install for this user, start now and at every login (no admin needed)
   --uninstall             Stop and remove the installed app; the settings stay
   --service               Run as the installed service: log to a file, update automatically
+  --launch                Start the installed app, or open its settings if it already runs
   -h, --help              Show this help
   -V, --version           Show the version
 ";
@@ -27,6 +28,8 @@ pub struct Options {
     pub open: bool,
     /// Started as the installed service (see [`crate::install`]).
     pub service: bool,
+    /// Start the installed app, or open its settings when it runs (the Start menu shortcut).
+    pub launch: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -53,6 +56,7 @@ pub fn parse_args(
         config_dir: default_config_dir,
         open: false,
         service: false,
+        launch: false,
     };
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
@@ -63,6 +67,7 @@ pub fn parse_args(
             "--install" => return Ok(Command::Install),
             "--uninstall" => return Ok(Command::Uninstall),
             "--service" => options.service = true,
+            "--launch" => options.launch = true,
             "--settings-port" => {
                 let value = args.next().ok_or("--settings-port needs a value")?;
                 options.settings_port =
@@ -95,6 +100,9 @@ mod tests {
         assert_eq!(parse(&["--uninstall"], None), Ok(Command::Uninstall));
         assert!(!run(parse(&[], None).unwrap()).service);
         assert!(run(parse(&["--service"], None).unwrap()).service);
+        let launch = run(parse(&["--launch"], Some("2600")).unwrap());
+        assert!(launch.launch && !launch.service);
+        assert_eq!(launch.settings_port, 2600);
     }
 
     fn run(options: Command) -> Options {

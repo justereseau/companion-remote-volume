@@ -31,6 +31,7 @@ SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayName=Remote Volume
 UninstallDisplayIcon={app}\remote-volume.exe
+SetupIconFile=..\core\assets\remote-volume.ico
 ; The app replaces its own program file when it updates, so the setup must not manage that file.
 CloseApplications=no
 
