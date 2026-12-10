@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.10.0](https://github.com/justereseau/companion-remote-volume/compare/v1.9.3...v1.10.0) (2026-12-10)
+
+
+### Features
+
+* Start menu shortcut to start the app again after Quit ([d41ab58](https://github.com/justereseau/companion-remote-volume/commit/d41ab5826ce5a4b2c70932211f0de4a2dbad63ef))
+* Start menu shortcut to start the app again after Quit ([9387a1d](https://github.com/justereseau/companion-remote-volume/commit/9387a1da271343e1994c749111fa30d4c5dfe462))
+
 ## [1.9.3](https://github.com/justereseau/companion-remote-volume/compare/v1.9.2...v1.9.3) (2026-12-10)
 
 
