@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.9.3](https://github.com/justereseau/companion-remote-volume/compare/v1.9.2...v1.9.3) (2026-12-10)
+
+
+### Bug Fixes
+
+* **deps:** update rust crate serde_json to v1.0.157 [security] ([de556b8](https://github.com/justereseau/companion-remote-volume/commit/de556b87048060dcc7ee5dfa0c68fd865947d1ae))
+* **deps:** update rust crate serde_json to v1.0.157 [security] ([b4a424c](https://github.com/justereseau/companion-remote-volume/commit/b4a424c84e314b17b62c600dea4bf658fd5999f4))
+
 ## [1.9.2](https://github.com/justereseau/companion-remote-volume/compare/v1.9.1...v1.9.2) (2026-11-29)
 
 
