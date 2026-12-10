@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.11.1](https://github.com/justereseau/companion-remote-volume/compare/v1.11.0...v1.11.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **deps:** move windows-core to 0.101 with windows ([e9dfa2d](https://github.com/justereseau/companion-remote-volume/commit/e9dfa2d2dc4bed5578080e4ac50bf5c1c74fe96a))
+* **deps:** update non-major dependencies ([5c095a3](https://github.com/justereseau/companion-remote-volume/commit/5c095a3a4c79efcf00842e885251a34b3380457b))
+* **deps:** update non-major dependencies ([0e2e4fb](https://github.com/justereseau/companion-remote-volume/commit/0e2e4fb39a3f0631a14c729bef3aabadf4adcb71))
+
 ## [1.11.0](https://github.com/justereseau/companion-remote-volume/compare/v1.10.0...v1.11.0) (2026-12-10)
 
 
