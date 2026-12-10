@@ -228,6 +228,13 @@ mod platform {
         start_detached(program)
     }
 
+    pub fn ensure_shortcut(program: &Path) -> Result<bool, String> {
+        if shortcut_path().is_some_and(|link| link.exists()) {
+            return Ok(false);
+        }
+        create_shortcut(program).map(|()| true)
+    }
+
     pub fn launch(program: &Path) -> Result<(), String> {
         start_detached(program)
     }
@@ -479,6 +486,19 @@ pub fn service_runs() -> bool {
     return locked_named(SERVICE_LOCK);
     #[cfg(not(windows))]
     false
+}
+
+/// Adds the Start menu shortcut when it is missing (Windows): an app updated from a version
+/// without one, or a shortcut deleted by hand, gets it back at its next start. True when it was
+/// added.
+pub fn ensure_shortcut(program: &Path) -> Result<bool, String> {
+    #[cfg(windows)]
+    return platform::ensure_shortcut(program);
+    #[cfg(not(windows))]
+    {
+        let _ = program;
+        Ok(false)
+    }
 }
 
 /// What `--launch` did.

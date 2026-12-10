@@ -233,6 +233,13 @@ fn run(options: Options, menu: Option<MenuLink>) -> Result<Ended, String> {
         .map_err(|e| format!("could not start the async runtime: {e}"))?;
 
     let program = managed_program(options.service);
+    if let Some(program) = &program {
+        match install::ensure_shortcut(program) {
+            Ok(true) => log.info("Added the Start menu shortcut."),
+            Ok(false) => {}
+            Err(error) => log.warn(&format!("Could not add the Start menu shortcut: {error}")),
+        }
+    }
     let ended = runtime.block_on(async {
         let server = Server::new(AudioHandle::spawn_default(), config.clone(), log.clone());
         // A service retries: the previous version may still be exiting after an update.
