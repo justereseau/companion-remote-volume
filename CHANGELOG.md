@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.0](https://github.com/justereseau/companion-remote-volume/compare/v1.10.0...v1.11.0) (2026-12-10)
+
+
+### Features
+
+* add the Start menu shortcut back when an installed app starts ([13f4f4d](https://github.com/justereseau/companion-remote-volume/commit/13f4f4d2e6a0855897166d682e9c4ce4917aa340))
+
 ## [1.10.0](https://github.com/justereseau/companion-remote-volume/compare/v1.9.3...v1.10.0) (2026-12-10)
 
 
