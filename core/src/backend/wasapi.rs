@@ -9,8 +9,8 @@ use std::sync::{mpsc, Mutex};
 use std::thread;
 
 use windows::core::{
-    implement, interface, Error as WinError, IUnknown, IUnknown_Vtbl, Interface, GUID, HRESULT,
-    HSTRING, PCWSTR, PWSTR,
+    implement, interface, Error as WinError, IUnknown, Interface, GUID, HRESULT, HSTRING, PCWSTR,
+    PWSTR,
 };
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
 use windows::Win32::Foundation::CloseHandle;
