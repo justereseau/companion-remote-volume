@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: cargo-audit
       - name: Audit Cargo.lock against the RustSec advisory database
@@ -128,7 +128,7 @@ jobs:
         if: runner.os == 'Linux'
         run: rustup component add llvm-tools-preview
 
-      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         if: runner.os == 'Linux'
         with:
           tool: cargo-llvm-cov
@@ -319,7 +319,7 @@ jobs:
       # maintainer, with Contents and Pull requests write access. Set, the release PR is opened
       # with it, so CI starts by itself on that PR, and GitHub merges the PR once the required
       # checks pass. Not set, it falls back to the built-in token and the PR is merged by hand.
-      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
         id: release
         with:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
